@@ -147,14 +147,29 @@
   .wall-pips span.used { opacity: 0.2; }
   #statusLine { font-size: 1.1rem; font-weight: 600; margin: 0 0 12px; text-align: center; }
   #shareLink { font-size: 0.85rem; }
-  #qrDialog {
+  dialog {
     border: 1px solid var(--border); border-radius: 12px;
     background: var(--panel); color: var(--text);
     text-align: center; max-width: calc(100vw - 32px);
   }
-  #qrDialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   #qrImage { display: block; margin: 0 auto; max-width: 100%; height: auto; background: white; border-radius: 8px; }
   #qrLink { word-break: break-all; font-size: 0.85rem; }
+  #board.ended { pointer-events: none; }
+  #board.ended .cell { background: color-mix(in srgb, var(--cell) 55%, black); box-shadow: none !important; }
+  #board.ended .wall { opacity: 0.6; }
+  #board.ended .pawn { opacity: 0.45; }
+  #board.ended .pawn.winner { opacity: 1; z-index: 4; animation: winner-glow 1.2s ease-in-out infinite alternate; }
+  @keyframes winner-glow {
+    from { box-shadow: 0 0 0 3px gold, 0 0 8px 2px gold; }
+    to { box-shadow: 0 0 0 4px gold, 0 0 22px 8px gold; }
+  }
+  #statusLine.ended { background: var(--accent); color: white; border-radius: 10px; padding: 10px; font-size: 1.3rem; }
+  .player.winner { border-color: gold; }
+  #winDialog { min-width: min(320px, calc(100vw - 32px)); }
+  #winDialog h2 { margin: 12px 0 4px; font-size: 1.6rem; }
+  #winAvatar { width: 88px; height: 88px; margin: 0 auto; box-shadow: 0 0 0 4px gold, 0 0 18px 4px gold; }
+  #winButtons { justify-content: center; margin-top: 16px; }
   .code { font-family: ui-monospace, monospace; font-size: 1.6rem; letter-spacing: 0.15em; font-weight: 700; }
 </style>
 </head>
@@ -239,6 +254,16 @@
   <button id="qrCloseButton" class="primary">Close</button>
 </dialog>
 
+<dialog id="winDialog">
+  <div id="winAvatar" class="avatar"></div>
+  <h2 id="winTitle"></h2>
+  <p class="muted" style="margin:0">The game is over. Anyone can start a new game.</p>
+  <div id="winButtons" class="row">
+    <button id="winRematchButton" class="primary">Play again</button>
+    <button id="winCloseButton">Look at the board</button>
+  </div>
+</dialog>
+
 <script>
 const PROFILE_KEY = "quoridor-profile";
 const ROTATION_BY_SEAT = { 2: ["0deg", "180deg"], 3: ["0deg", "-90deg", "180deg"], 4: ["0deg", "-90deg", "180deg", "90deg"] };
@@ -250,6 +275,7 @@ let joinUrl = "";            // the server's link for this room, with localhost 
 let latestState = null;
 let selectedWallKey = null;  // touch devices: first tap previews, second tap places
 let pendingJoin = null;      // the create/join message to (re)send when the socket opens
+let audioContext = null;     // made on first use, after the player has clicked something
 
 // ----- storage (every access may throw in private windows) -----
 
@@ -352,9 +378,11 @@ function handleMessage(message) {
     return;
   }
   if (message.type === "state") {
+    const previousState = latestState;
     latestState = message;
     gameError.textContent = "";
     render();
+    announceGameEnd(previousState, message);
   }
 }
 
@@ -393,6 +421,7 @@ function returnToLobby(reason) {
   currentRoom = null;
   latestState = null;
   socket = null;
+  winDialog.close();
   history.replaceState(null, "", location.pathname);
   gameScreen.classList.add("hidden");
   lobby.classList.remove("hidden");
@@ -413,6 +442,50 @@ function endRoom() {
   if (confirm("End the room? Everyone goes back to the main page.")) send({ type: "end_room" });
 }
 
+// ----- game end -----
+
+function isOver(state) {
+  return state?.game?.winner != null;  // covers a missing game and a game without winner
+}
+
+function announceGameEnd(previousState, state) {
+  const hasJustEnded = isOver(state) && !isOver(previousState);
+  if (!isOver(state)) winDialog.close();  // a new game started
+  if (!hasJustEnded) return;
+  const winner = state.players[state.game.winner];
+  const isMe = state.game.winner === state.you;
+  fillAvatar(winAvatar, winner);
+  winTitle.textContent = isMe ? "You won! 🎉" : `${winner.name} won! 🏆`;
+  winDialog.showModal();
+  playEndSound(isMe);
+}
+
+function playEndSound(isWinner) {
+  const victoryNotes = [523.25, 659.25, 783.99, 1046.5];  // C E G C, rising
+  const defeatNotes = [783.99, 659.25, 523.25, 392.0];   // G E C G, falling
+  const notes = isWinner ? victoryNotes : defeatNotes;
+  try {
+    audioContext ??= new AudioContext();
+    audioContext.resume();
+    const start = audioContext.currentTime;
+    notes.forEach((frequency, index) => {
+      const isLastNote = index === notes.length - 1;
+      const noteStart = start + index * 0.15;
+      const noteLength = isLastNote ? 0.8 : 0.3;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = "triangle";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(0.3, noteStart + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + noteLength);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start(noteStart);
+      oscillator.stop(noteStart + noteLength + 0.05);
+    });
+  } catch { /* no sound available, the popup is enough */ }
+}
+
 // ----- rendering -----
 
 function wallKey(wall) { return `${wall.row},${wall.col},${wall.orientation}`; }
@@ -430,6 +503,8 @@ function render() {
   restartButton.classList.toggle("hidden", !(isHost && isGameRunning));
   endRoomButton.classList.toggle("hidden", !isHost);
   hostNote.classList.toggle("hidden", !isHost);
+  board.classList.toggle("ended", isGameOver);
+  statusLine.classList.toggle("ended", isGameOver);
   renderStatus(state);
   renderPlayers(state);
   renderBoard(state);
@@ -444,7 +519,8 @@ function renderStatus(state) {
   }
   if (game.winner !== null) {
     const isMe = game.winner === state.you;
-    statusLine.textContent = isMe ? "You won! 🎉" : `${state.players[game.winner].name} won!`;
+    const winnerText = isMe ? "You won! 🎉" : `${state.players[game.winner].name} won! 🏆`;
+    statusLine.textContent = `${winnerText} Game over.`;
     return;
   }
   const isMyTurn = game.current === state.you;
@@ -456,7 +532,8 @@ function renderPlayers(state) {
   const rows = state.players.map((player, seat) => {
     const row = document.createElement("div");
     const isTheirTurn = game && game.winner === null && game.current === seat;
-    row.className = "player" + (isTheirTurn ? " turn" : "") + (player.connected ? "" : " offline");
+    const isWinner = game?.winner === seat;
+    row.className = "player" + (isTheirTurn ? " turn" : "") + (isWinner ? " winner" : "") + (player.connected ? "" : " offline");
 
     const avatar = document.createElement("div");
     avatar.className = "avatar";
@@ -466,7 +543,7 @@ function renderPlayers(state) {
     const title = document.createElement("div");
     const isHostRow = seat === state.host;
     const isMe = seat === state.you;
-    title.textContent = player.name + (isMe ? " (you)" : "") + (isHostRow ? " · host" : "") + (player.connected ? "" : " · offline");
+    title.textContent = (isWinner ? "🏆 " : "") + player.name + (isMe ? " (you)" : "") + (isHostRow ? " · host" : "") + (player.connected ? "" : " · offline");
     info.append(title);
     if (game) info.append(wallPips(game.walls_left[seat], game.walls_per_player));
 
@@ -538,6 +615,7 @@ function renderBoard(state) {
   (game?.pawns || []).forEach(([row, col], seat) => {
     const pawn = document.createElement("div");
     pawn.className = "pawn";
+    if (seat === game.winner) pawn.classList.add("winner");
     pawn.style.setProperty("--pawn-color", players[seat].color);
     if (players[seat].image) {
       const img = document.createElement("img");
@@ -630,6 +708,9 @@ roomInput.onkeydown = (event) => { if (event.key === "Enter") joinRoom(roomInput
 joinInvitedButton.onclick = () => joinRoom(invitedCode.textContent);
 leaveButton.onclick = leaveRoom;
 rematchButton.onclick = () => send({ type: "rematch" });
+winRematchButton.onclick = () => send({ type: "rematch" });
+winCloseButton.onclick = () => winDialog.close();
+winDialog.onclick = (event) => { if (event.target === winDialog) winDialog.close(); };
 restartButton.onclick = restartGame;
 endRoomButton.onclick = endRoom;
 copyButton.onclick = async () => {
