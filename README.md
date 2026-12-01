@@ -4,6 +4,8 @@ Quoridor in the browser for 2, 3 or 4 players, played over websockets.
 One person runs the server on their laptop; everyone else joins from a browser
 with a room code or a shareable link. No accounts.
 
+![A 4-player game: four pawns race to their own side while placing walls in their colour, ending in a win](docs/gameplay.gif)
+
 Rules follow the [official rulebook](https://www.themindcafe.sg/wp-content/uploads/2018/04/Quoridor.pdf):
 10 walls each with 2 players, 7 each with 3 players, 5 each with 4 players, pawns can jump each other
 (diagonally when a wall or pawn is behind), and a wall may never cut off a player's last path to their goal.
