@@ -186,6 +186,7 @@
       <h2 style="margin-top:0">Start a game</h2>
       <div class="row">
         <button id="createTwoButton" class="primary">New 2-player game</button>
+        <button id="createThreeButton" class="primary">New 3-player game</button>
         <button id="createFourButton" class="primary">New 4-player game</button>
       </div>
       <label for="roomInput">Or join with a room code</label>
@@ -232,7 +233,7 @@
 
 <script>
 const PROFILE_KEY = "quoridor-profile";
-const ROTATION_BY_SEAT = { 2: ["0deg", "180deg"], 4: ["0deg", "-90deg", "180deg", "90deg"] };
+const ROTATION_BY_SEAT = { 2: ["0deg", "180deg"], 3: ["0deg", "-90deg", "180deg"], 4: ["0deg", "-90deg", "180deg", "90deg"] };
 const canHover = matchMedia("(hover: hover)").matches;
 
 let socket = null;
@@ -425,7 +426,7 @@ function renderPlayers(state) {
     const title = document.createElement("div");
     title.textContent = player.name + (seat === state.you ? " (you)" : "") + (player.connected ? "" : " · offline");
     info.append(title);
-    if (game) info.append(wallPips(game.walls_left[seat], state.player_count === 2 ? 10 : 5));
+    if (game) info.append(wallPips(game.walls_left[seat], game.walls_per_player));
 
     row.append(avatar, info);
     return row;
@@ -572,6 +573,7 @@ function groove(gridRow, gridColumn, wall, legalWalls, canPlaceWalls) {
 // ----- wiring -----
 
 createTwoButton.onclick = () => createGame(2);
+createThreeButton.onclick = () => createGame(3);
 createFourButton.onclick = () => createGame(4);
 joinButton.onclick = () => joinRoom(roomInput.value);
 roomInput.onkeydown = (event) => { if (event.key === "Enter") joinRoom(roomInput.value); };

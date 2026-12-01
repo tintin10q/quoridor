@@ -16,6 +16,38 @@ def test_two_player_setup():
     assert game.walls_left == [10, 10]
 
 
+def test_three_player_setup():
+    game = Game(3)
+    assert game.pawns == [(8, 4), (4, 0), (0, 4)]
+    assert game.walls_left == [7, 7, 7]
+
+
+def test_three_player_turns_go_bottom_left_top():
+    game = Game(3)
+    game.move(0, (7, 4))
+    assert game.current == 1
+    game.move(1, (4, 1))
+    assert game.current == 2
+    game.move(2, (1, 4))
+    assert game.current == 0
+
+
+def test_three_player_left_seat_wins_on_right_edge():
+    game = Game(3, first_player=1)
+    game.pawns = [(8, 4), (4, 7), (0, 4)]
+    game.move(1, (4, 8))
+    assert game.winner == 1
+
+
+def test_three_player_wall_that_traps_left_player_is_refused():
+    game = Game(3)
+    # Wall in the left player's pawn on its right and below; a wall above would close the box.
+    place_walls_directly(game, Wall(3, 0, VERTICAL), Wall(4, 0, HORIZONTAL))
+    closing_wall = Wall(2, 0, HORIZONTAL)
+    with pytest.raises(IllegalAction, match="block"):
+        game.place_wall(0, closing_wall)
+
+
 def test_four_player_setup():
     game = Game(4)
     assert game.pawns == [(8, 4), (4, 0), (0, 4), (4, 8)]

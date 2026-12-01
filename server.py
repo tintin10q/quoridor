@@ -108,8 +108,8 @@ def clean_profile(message: dict, seat: int, taken_colors: set[str]) -> tuple[str
 
 def create_room(message: dict) -> Room:
     player_count = message.get("player_count")
-    if player_count not in (2, 4):
-        raise ClientError("A game is for 2 or 4 players.")
+    if player_count not in (2, 3, 4):
+        raise ClientError("A game is for 2, 3 or 4 players.")
     room = Room(code=new_room_code(), player_count=player_count)
     rooms[room.code] = room
     return room
