@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quoridor</title>
+<style>
+  :root {
+    --bg: #f4efe6;
+    --panel: #fffaf2;
+    --text: #2b2118;
+    --muted: #7a6a5a;
+    --board: #7b4a2a;
+    --cell: #d9b38c;
+    --cell-hover: #e7c7a3;
+    --groove: #5e3720;
+    --wall: #f6e7c8;
+    --accent: #2a9d8f;
+    --danger: #c0392b;
+    --border: #e2d6c4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1612;
+      --panel: #26201a;
+      --text: #f1e8dc;
+      --muted: #a89887;
+      --board: #4a2c19;
+      --cell: #8a6544;
+      --cell-hover: #9c7550;
+      --groove: #2e1b0f;
+      --wall: #f3dfb8;
+      --border: #3a3027;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { margin: 8px 0 16px; font-size: 1.8rem; letter-spacing: 0.02em; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=url] {
+    width: 100%;
+    padding: 9px 10px;
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  input[type=color] { width: 48px; height: 38px; border: none; background: none; padding: 0; }
+  button {
+    font: inherit;
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); }
+  .error { color: var(--danger); min-height: 1.3em; margin: 8px 0 0; }
+  .hidden { display: none !important; }
+
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    flex: none; overflow: hidden;
+    border: 3px solid var(--avatar-color, #888);
+    background: var(--avatar-color, #888);
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  #gameScreen { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { #gameScreen { grid-template-columns: 1fr; } }
+
+  #board {
+    --rotation: 0deg;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr 0.22fr) 1fr;
+    grid-template-rows: repeat(8, 1fr 0.22fr) 1fr;
+    aspect-ratio: 1;
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 2.5%;
+    background: var(--board);
+    border-radius: 12px;
+    transform: rotate(var(--rotation));
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  .cell {
+    position: relative;
+    background: var(--cell);
+    border-radius: 6%;
+    display: grid;
+    place-items: center;
+  }
+  .cell.legal { cursor: pointer; }
+  .cell.legal::after {
+    content: ""; width: 30%; height: 30%; border-radius: 50%;
+    background: var(--move-color); opacity: 0.55;
+  }
+  .cell.legal:hover { background: var(--cell-hover); }
+  .pawn {
+    position: absolute; inset: 9%;
+    border-radius: 50%;
+    border: 3px solid var(--pawn-color);
+    background: var(--pawn-color);
+    overflow: hidden;
+    transform: rotate(calc(-1 * var(--rotation)));
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    z-index: 2;
+  }
+  .pawn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .groove { border-radius: 3px; z-index: 1; }
+  .groove.active { cursor: pointer; }
+  .wall { background: var(--wall); border-radius: 4px; z-index: 3; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); pointer-events: none; }
+  .wall.preview { opacity: 0.75; background: var(--accent); }
+  .wall.preview.invalid { background: var(--danger); opacity: 0.45; }
+
+  .player { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; border: 2px solid transparent; }
+  .player.turn { border-color: var(--accent); }
+  .player .walls { font-size: 0.85rem; color: var(--muted); }
+  .player.offline { opacity: 0.5; }
+  .wall-pips { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
+  .wall-pips span { width: 14px; height: 5px; border-radius: 2px; background: var(--wall); border: 1px solid var(--groove); }
+  .wall-pips span.used { opacity: 0.2; }
+  #statusLine { font-size: 1.1rem; font-weight: 600; margin: 0 0 12px; text-align: center; }
+  #shareLink { font-size: 0.85rem; }
+  .code { font-family: ui-monospace, monospace; font-size: 1.6rem; letter-spacing: 0.15em; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quoridor</h1>
+
+  <section id="lobby">
+    <div class="panel">
+      <h2 style="margin-top:0">Your pawn</h2>
+      <div class="row">
+        <div id="profilePreview" class="avatar" style="width:56px;height:56px"></div>
+        <div class="grow">
+          <label for="playerName">Name</label>
+          <input id="playerName" type="text" maxlength="20" placeholder="Your name">
+        </div>
+        <div>
+          <label for="pawnColor">Colour</label>
+          <input id="pawnColor" type="color" value="#e63946">
+        </div>
+      </div>
+      <label for="pawnImage">Image link (optional, replaces the colour)</label>
+      <input id="pawnImage" type="url" placeholder="https://example.com/me.png">
+    </div>
+
+    <div id="joinFromLink" class="panel hidden">
+      <p style="margin-top:0">You were invited to room <span id="invitedCode" class="code"></span></p>
+      <button id="joinInvitedButton" class="primary">Join game</button>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Start a game</h2>
+      <div class="row">
+        <button id="createTwoButton" class="primary">New 2-player game</button>
+        <button id="createFourButton" class="primary">New 4-player game</button>
+      </div>
+      <label for="roomInput">Or join with a room code</label>
+      <div class="row">
+        <input id="roomInput" class="grow" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase">
+        <button id="joinButton">Join</button>
+      </div>
+      <p id="lobbyError" class="error"></p>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="hidden">
+    <div>
+      <p id="statusLine"></p>
+      <div id="board"></div>
+      <p id="gameError" class="error" style="text-align:center"></p>
+    </div>
+    <aside>
+      <div class="panel">
+        <div class="muted">Room</div>
+        <div id="roomCode" class="code"></div>
+        <div class="row" style="margin-top:8px">
+          <input id="shareLink" class="grow" type="text" readonly>
+          <button id="copyButton">Copy</button>
+        </div>
+      </div>
+      <div id="playerList" class="panel"></div>
+      <div class="panel">
+        <p class="muted" style="margin-top:0">Click a highlighted square to move. Hover the gaps between squares and click to place a wall. On a phone, tap a gap once to preview and again to place.</p>
+        <button id="rematchButton" class="primary hidden">Play again</button>
+        <button id="leaveButton">Leave room</button>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<script>
+const PROFILE_KEY = "quoridor-profile";
+const ROTATION_BY_SEAT = { 2: ["0deg", "180deg"], 4: ["0deg", "-90deg", "180deg", "90deg"] };
+const canHover = matchMedia("(hover: hover)").matches;
+
+let socket = null;
+let currentRoom = null;
+let latestState = null;
+let selectedWallKey = null;  // touch devices: first tap previews, second tap places
+let pendingJoin = null;      // the create/join message to (re)send when the socket opens
+
+// ----- storage (every access may throw in private windows) -----
+
+function readStorage(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* not important */ }
+}
+function removeStorage(key) {
+  try { localStorage.removeItem(key); } catch { /* not important */ }
+}
+function tokenKey(room) { return `quoridor-token-${room}`; }
+
+// ----- profile -----
+
+function loadProfile() {
+  try {
+    const saved = JSON.parse(readStorage(PROFILE_KEY) || "{}");
+    playerName.value = saved.name || "";
+    pawnColor.value = saved.color || randomColor();
+    pawnImage.value = saved.image || "";
+  } catch { /* ignore a broken saved profile */ }
+}
+
+function randomColor() {
+  const hue = Math.floor(Math.random() * 360);
+  const canvas = document.createElement("canvas").getContext("2d");
+  canvas.fillStyle = `hsl(${hue} 70% 50%)`;
+  return canvas.fillStyle;  // the browser converts it to #rrggbb
+}
+
+function currentProfile() {
+  return { name: playerName.value.trim(), color: pawnColor.value, image: pawnImage.value.trim() };
+}
+
+function saveProfile() {
+  writeStorage(PROFILE_KEY, JSON.stringify(currentProfile()));
+  fillAvatar(profilePreview, currentProfile());
+}
+
+function fillAvatar(element, profile) {
+  element.style.setProperty("--avatar-color", profile.color);
+  element.replaceChildren();
+  if (!profile.image) return;
+  const img = document.createElement("img");
+  img.src = profile.image;
+  img.alt = "";
+  img.onerror = () => img.remove();
+  element.append(img);
+}
+
+// ----- connection -----
+
+function connect(joinMessage) {
+  pendingJoin = joinMessage;
+  if (socket) socket.close();
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${scheme}://${location.host}/ws`);
+  socket = ws;
+  ws.onopen = () => ws.send(JSON.stringify(pendingJoin));
+  ws.onmessage = (event) => handleMessage(JSON.parse(event.data));
+  ws.onclose = (event) => {
+    const isCurrentSocket = socket === ws;
+    const isInRoom = currentRoom !== null;
+    if (!isCurrentSocket || !isInRoom) return;
+    const wasReplacedByOtherTab = event.reason === "Opened in another tab";
+    if (wasReplacedByOtherTab) {
+      statusLine.textContent = "This game is open in another tab. Reload to play here.";
+      return;
+    }
+    statusLine.textContent = "Connection lost, reconnecting…";
+    setTimeout(() => {
+      if (socket !== ws) return;
+      connect({ type: "join", room: currentRoom, token: readStorage(tokenKey(currentRoom)), ...currentProfile() });
+    }, 1500);
+  };
+}
+
+function handleMessage(message) {
+  if (message.type === "joined") {
+    currentRoom = message.room;
+    writeStorage(tokenKey(message.room), message.token);
+    history.replaceState(null, "", `?room=${message.room}`);
+    lobby.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    return;
+  }
+  if (message.type === "error") {
+    const isInRoom = currentRoom !== null;
+    (isInRoom ? gameError : lobbyError).textContent = message.message;
+    return;
+  }
+  if (message.type === "state") {
+    latestState = message;
+    gameError.textContent = "";
+    render();
+  }
+}
+
+function send(message) {
+  gameError.textContent = "";
+  socket.send(JSON.stringify(message));
+}
+
+// ----- lobby actions -----
+
+function createGame(playerCount) {
+  saveProfile();
+  lobbyError.textContent = "";
+  connect({ type: "create", player_count: playerCount, ...currentProfile() });
+}
+
+function joinRoom(code) {
+  const room = code.trim().toUpperCase();
+  if (!room) {
+    lobbyError.textContent = "Type a room code first.";
+    return;
+  }
+  saveProfile();
+  lobbyError.textContent = "";
+  connect({ type: "join", room, token: readStorage(tokenKey(room)), ...currentProfile() });
+}
+
+function leaveRoom() {
+  if (currentRoom) removeStorage(tokenKey(currentRoom));
+  currentRoom = null;
+  latestState = null;
+  if (socket) socket.close();
+  socket = null;
+  history.replaceState(null, "", location.pathname);
+  gameScreen.classList.add("hidden");
+  lobby.classList.remove("hidden");
+  joinFromLink.classList.add("hidden");
+}
+
+// ----- rendering -----
+
+function wallKey(wall) { return `${wall.row},${wall.col},${wall.orientation}`; }
+
+function render() {
+  const state = latestState;
+  const game = state.game;
+  roomCode.textContent = state.room;
+  shareLink.value = `${location.origin}${location.pathname}?room=${state.room}`;
+  board.style.setProperty("--rotation", ROTATION_BY_SEAT[state.player_count][state.you]);
+  rematchButton.classList.toggle("hidden", !(game && game.winner !== null));
+  renderStatus(state);
+  renderPlayers(state);
+  renderBoard(state);
+}
+
+function renderStatus(state) {
+  const game = state.game;
+  if (!game) {
+    const missing = state.player_count - state.players.length;
+    statusLine.textContent = `Waiting for ${missing} more player${missing === 1 ? "" : "s"}. Share the link!`;
+    return;
+  }
+  if (game.winner !== null) {
+    const isMe = game.winner === state.you;
+    statusLine.textContent = isMe ? "You won! 🎉" : `${state.players[game.winner].name} won!`;
+    return;
+  }
+  const isMyTurn = game.current === state.you;
+  statusLine.textContent = isMyTurn ? "Your turn" : `${state.players[game.current].name}'s turn`;
+}
+
+function renderPlayers(state) {
+  const game = state.game;
+  const rows = state.players.map((player, seat) => {
+    const row = document.createElement("div");
+    const isTheirTurn = game && game.winner === null && game.current === seat;
+    row.className = "player" + (isTheirTurn ? " turn" : "") + (player.connected ? "" : " offline");
+
+    const avatar = document.createElement("div");
+    avatar.className = "avatar";
+    fillAvatar(avatar, player);
+
+    const info = document.createElement("div");
+    const title = document.createElement("div");
+    title.textContent = player.name + (seat === state.you ? " (you)" : "") + (player.connected ? "" : " · offline");
+    info.append(title);
+    if (game) info.append(wallPips(game.walls_left[seat], state.player_count === 2 ? 10 : 5));
+
+    row.append(avatar, info);
+    return row;
+  });
+  playerList.replaceChildren(...rows);
+}
+
+function wallPips(left, total) {
+  const pips = document.createElement("div");
+  pips.className = "wall-pips";
+  pips.title = `${left} walls left`;
+  for (let i = 0; i < total; i++) {
+    const pip = document.createElement("span");
+    if (i >= left) pip.className = "used";
+    pips.append(pip);
+  }
+  return pips;
+}
+
+function goalShadow(row, col, game, players) {
+  const shadows = [];
+  game.goals.forEach((goal, seat) => {
+    const value = goal.axis === 0 ? row : col;
+    if (value !== goal.value) return;
+    const color = players[seat].color;
+    const size = "4px";
+    if (goal.axis === 0 && goal.value === 0) shadows.push(`inset 0 ${size} 0 ${color}`);
+    if (goal.axis === 0 && goal.value === 8) shadows.push(`inset 0 -${size} 0 ${color}`);
+    if (goal.axis === 1 && goal.value === 0) shadows.push(`inset ${size} 0 0 ${color}`);
+    if (goal.axis === 1 && goal.value === 8) shadows.push(`inset -${size} 0 0 ${color}`);
+  });
+  return shadows.join(", ");
+}
+
+function renderBoard(state) {
+  const game = state.game;
+  const players = state.players;
+  const legalMoves = new Set((game?.legal_moves || []).map(([r, c]) => `${r},${c}`));
+  const legalWalls = new Set((game?.legal_walls || []).map(wallKey));
+  const myColor = players[state.you]?.color || "#000";
+  const parts = [];
+
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.style.gridRow = 2 * row + 1;
+      cell.style.gridColumn = 2 * col + 1;
+      if (game) cell.style.boxShadow = goalShadow(row, col, game, players);
+      if (legalMoves.has(`${row},${col}`)) {
+        cell.classList.add("legal");
+        cell.style.setProperty("--move-color", myColor);
+        cell.onclick = () => send({ type: "move", row, col });
+      }
+      parts.push(cell);
+    }
+  }
+
+  (game?.pawns || []).forEach(([row, col], seat) => {
+    const pawn = document.createElement("div");
+    pawn.className = "pawn";
+    pawn.style.setProperty("--pawn-color", players[seat].color);
+    if (players[seat].image) {
+      const img = document.createElement("img");
+      img.src = players[seat].image;
+      img.alt = players[seat].name;
+      img.onerror = () => img.remove();
+      pawn.append(img);
+    }
+    pawn.title = players[seat].name;
+    parts[row * 9 + col].append(pawn);
+  });
+
+  const canPlaceWalls = legalWalls.size > 0;
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+      const isAboveLastRow = row < 8;
+      const isLeftOfLastCol = col < 8;
+      if (isAboveLastRow) {
+        parts.push(groove(2 * row + 2, 2 * col + 1, { row, col: Math.min(col, 7), orientation: "h" }, legalWalls, canPlaceWalls));
+      }
+      if (isLeftOfLastCol) {
+        parts.push(groove(2 * row + 1, 2 * col + 2, { row: Math.min(row, 7), col, orientation: "v" }, legalWalls, canPlaceWalls));
+      }
+    }
+  }
+
+  for (const wall of game?.walls || []) parts.push(wallElement(wall));
+  if (selectedWallKey && !legalWalls.has(selectedWallKey)) selectedWallKey = null;
+  if (selectedWallKey) {
+    const [row, col, orientation] = selectedWallKey.split(",");
+    parts.push(wallElement({ row: +row, col: +col, orientation }, "preview"));
+  }
+  board.replaceChildren(...parts);
+}
+
+function wallElement(wall, extraClass = "") {
+  const element = document.createElement("div");
+  element.className = `wall ${extraClass}`;
+  if (wall.orientation === "h") {
+    element.style.gridRow = 2 * wall.row + 2;
+    element.style.gridColumn = `${2 * wall.col + 1} / span 3`;
+  } else {
+    element.style.gridColumn = 2 * wall.col + 2;
+    element.style.gridRow = `${2 * wall.row + 1} / span 3`;
+  }
+  return element;
+}
+
+function groove(gridRow, gridColumn, wall, legalWalls, canPlaceWalls) {
+  const element = document.createElement("div");
+  element.className = "groove";
+  element.style.gridRow = gridRow;
+  element.style.gridColumn = gridColumn;
+  if (!canPlaceWalls) return element;
+
+  const key = wallKey(wall);
+  const isLegal = legalWalls.has(key);
+  element.classList.add("active");
+  let preview = null;
+  element.onmouseenter = () => {
+    if (!canHover) return;
+    preview = wallElement(wall, isLegal ? "preview" : "preview invalid");
+    board.append(preview);
+  };
+  element.onmouseleave = () => {
+    preview?.remove();
+    preview = null;
+  };
+  element.onclick = () => {
+    if (!isLegal) return;
+    const isConfirmingTap = canHover || selectedWallKey === key;
+    if (isConfirmingTap) {
+      selectedWallKey = null;
+      send({ type: "wall", ...wall });
+      return;
+    }
+    selectedWallKey = key;
+    renderBoard(latestState);
+  };
+  return element;
+}
+
+// ----- wiring -----
+
+createTwoButton.onclick = () => createGame(2);
+createFourButton.onclick = () => createGame(4);
+joinButton.onclick = () => joinRoom(roomInput.value);
+roomInput.onkeydown = (event) => { if (event.key === "Enter") joinRoom(roomInput.value); };
+joinInvitedButton.onclick = () => joinRoom(invitedCode.textContent);
+leaveButton.onclick = leaveRoom;
+rematchButton.onclick = () => send({ type: "rematch" });
+copyButton.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(shareLink.value);
+    copyButton.textContent = "Copied";
+  } catch {
+    shareLink.select();
+    copyButton.textContent = "Press Ctrl+C";
+  }
+  setTimeout(() => { copyButton.textContent = "Copy"; }, 1500);
+};
+for (const input of [playerName, pawnColor, pawnImage]) input.oninput = saveProfile;
+
+loadProfile();
+fillAvatar(profilePreview, currentProfile());
+
+const invitedRoom = new URLSearchParams(location.search).get("room");
+if (invitedRoom) {
+  const room = invitedRoom.toUpperCase();
+  const hasSeatAlready = readStorage(tokenKey(room)) !== null;
+  if (hasSeatAlready) {
+    joinRoom(room);
+  } else {
+    invitedCode.textContent = room;
+    roomInput.value = room;
+    joinFromLink.classList.remove("hidden");
+  }
+}
+</script>
+</body>
+</html>
