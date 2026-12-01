@@ -26,7 +26,8 @@ Quoridor is running. On this computer: http://localhost:8000
 Others on the same network:            http://192.168.1.23:8000
 ```
 
-Share the second one. Use `--port 9000` for another port.
+Share the second one, or press **Show QR code** in a game for phones to scan; the QR code and the share
+link always use the network address, even when you opened the game on `localhost`. Use `--port 9000` for another port.
 
 ## Playing at the camp (no router access needed)
 
@@ -49,7 +50,8 @@ If others can't open the page:
 
 - Pick a name and a colour, or paste an image link to use a picture as your pawn
   (it falls back to your colour if the image doesn't load).
-- Create a 2- or 4-player game and share the link (it contains the room code), or type a code to join.
+- Create a 2- or 4-player game and share the link (it contains the room code), show its QR code
+  for phones to scan, or type a code to join.
   The game starts when every seat is filled.
 - Click a highlighted square to move. Hover over a gap between squares and click to place a wall.
   On a phone, tap a gap once to preview the wall and again to place it.
@@ -62,7 +64,7 @@ Rooms live in memory, so restarting the server ends all games.
 ## Development
 
 ```sh
-pip install websockets pytest
+pip install -r requirements.txt pytest
 python -m pytest
 ```
 

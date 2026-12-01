@@ -1,4 +1,7 @@
-from server import DEFAULT_COLORS, clean_profile
+import server
+from server import DEFAULT_COLORS, clean_profile, join_url
+from websockets.datastructures import Headers
+from websockets.http11 import Request
 
 
 def test_profile_keeps_valid_choices():
@@ -14,3 +17,20 @@ def test_profile_falls_back_for_bad_input():
 def test_profile_avoids_colour_already_taken():
     _, color, _ = clean_profile({"color": "#e63946"}, 1, {"#e63946"})
     assert color == DEFAULT_COLORS[1]
+
+
+def make_request(host: str, **extra_headers: str) -> Request:
+    return Request("/", Headers([("Host", host), *extra_headers.items()]))
+
+
+def test_join_url_swaps_localhost_for_network_address(monkeypatch):
+    monkeypatch.setattr(server, "local_network_address", lambda: "192.168.1.23")
+    assert join_url(make_request("localhost:8000"), "ABCD") == "http://192.168.1.23:8000/?room=ABCD"
+    assert join_url(make_request("127.0.0.1:8000"), "ABCD") == "http://192.168.1.23:8000/?room=ABCD"
+    assert join_url(make_request("[::1]:8000"), "ABCD") == "http://192.168.1.23:8000/?room=ABCD"
+
+
+def test_join_url_keeps_a_real_host_and_forwarded_scheme():
+    request = make_request("game.trycloudflare.com", **{"X-Forwarded-Proto": "https"})
+    assert join_url(request, "ABCD") == "https://game.trycloudflare.com/?room=ABCD"
+    assert join_url(make_request("10.0.0.5:8000"), "ABCD") == "http://10.0.0.5:8000/?room=ABCD"
