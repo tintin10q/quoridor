@@ -1,4 +1,7 @@
-"""Quoridor rules for 2 and 4 players, following the official rulebook.
+"""Quoridor rules for 2, 3 and 4 players, following the official rulebook.
+
+The rulebook has no 3-player variant. Ours uses the 4-player rules with 7 walls
+each and the right-hand seat left empty.
 
 Cells are (row, col) tuples on a 9x9 board, row 0 at the top.
 A wall is anchored at the intersection below and to the right of cell (row, col)
@@ -37,11 +40,16 @@ class Seat:
         return cell[self.goal_axis] == self.goal_value
 
 
-# Seats are listed in turn order. With 4 players the turn passes clockwise:
+# Seats are listed in turn order. With 3 or 4 players the turn passes clockwise:
 # bottom, left, top, right.
 SEATS_BY_PLAYER_COUNT = {
     2: (
         Seat(start=(8, 4), goal_axis=ROW_AXIS, goal_value=0),
+        Seat(start=(0, 4), goal_axis=ROW_AXIS, goal_value=8),
+    ),
+    3: (
+        Seat(start=(8, 4), goal_axis=ROW_AXIS, goal_value=0),
+        Seat(start=(4, 0), goal_axis=COL_AXIS, goal_value=8),
         Seat(start=(0, 4), goal_axis=ROW_AXIS, goal_value=8),
     ),
     4: (
@@ -52,7 +60,7 @@ SEATS_BY_PLAYER_COUNT = {
     ),
 }
 
-WALLS_PER_PLAYER = {2: 10, 4: 5}
+WALLS_PER_PLAYER = {2: 10, 3: 7, 4: 5}
 
 
 class IllegalAction(Exception):
