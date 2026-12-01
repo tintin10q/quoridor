@@ -131,8 +131,8 @@
   .pawn img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .groove { border-radius: 3px; z-index: 1; }
   .groove.active { cursor: pointer; }
-  .wall { background: var(--wall); border-radius: 4px; z-index: 3; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); pointer-events: none; }
-  .wall.preview { opacity: 0.75; background: var(--accent); }
+  .wall { background: var(--wall-color, var(--wall)); border-radius: 4px; z-index: 3; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); pointer-events: none; }
+  .wall.preview { opacity: 0.75; }
   .wall.preview.invalid { background: var(--danger); opacity: 0.45; }
 
   .player { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; border: 2px solid transparent; }
@@ -143,7 +143,7 @@
   button.danger { color: var(--danger); border-color: var(--danger); }
   #roomButtons { display: flex; gap: 8px; flex-wrap: wrap; }
   .wall-pips { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
-  .wall-pips span { width: 14px; height: 5px; border-radius: 2px; background: var(--wall); border: 1px solid var(--groove); }
+  .wall-pips span { width: 14px; height: 5px; border-radius: 2px; background: var(--wall-color, var(--wall)); border: 1px solid var(--groove); }
   .wall-pips span.used { opacity: 0.2; }
   #statusLine { font-size: 1.1rem; font-weight: 600; margin: 0 0 12px; text-align: center; }
   #shareLink { font-size: 0.85rem; }
@@ -468,7 +468,7 @@ function renderPlayers(state) {
     const isMe = seat === state.you;
     title.textContent = player.name + (isMe ? " (you)" : "") + (isHostRow ? " · host" : "") + (player.connected ? "" : " · offline");
     info.append(title);
-    if (game) info.append(wallPips(game.walls_left[seat], game.walls_per_player));
+    if (game) info.append(wallPips(game.walls_left[seat], game.walls_per_player, player.color));
 
     row.append(avatar, info);
     const canKick = state.host === state.you && !isMe;
@@ -484,9 +484,10 @@ function renderPlayers(state) {
   playerList.replaceChildren(...rows);
 }
 
-function wallPips(left, total) {
+function wallPips(left, total, color) {
   const pips = document.createElement("div");
   pips.className = "wall-pips";
+  pips.style.setProperty("--wall-color", color);
   pips.title = `${left} walls left`;
   for (let i = 0; i < total; i++) {
     const pip = document.createElement("span");
@@ -556,26 +557,27 @@ function renderBoard(state) {
       const isAboveLastRow = row < 8;
       const isLeftOfLastCol = col < 8;
       if (isAboveLastRow) {
-        parts.push(groove(2 * row + 2, 2 * col + 1, { row, col: Math.min(col, 7), orientation: "h" }, legalWalls, canPlaceWalls));
+        parts.push(groove(2 * row + 2, 2 * col + 1, { row, col: Math.min(col, 7), orientation: "h" }, legalWalls, canPlaceWalls, myColor));
       }
       if (isLeftOfLastCol) {
-        parts.push(groove(2 * row + 1, 2 * col + 2, { row: Math.min(row, 7), col, orientation: "v" }, legalWalls, canPlaceWalls));
+        parts.push(groove(2 * row + 1, 2 * col + 2, { row: Math.min(row, 7), col, orientation: "v" }, legalWalls, canPlaceWalls, myColor));
       }
     }
   }
 
-  for (const wall of game?.walls || []) parts.push(wallElement(wall));
+  for (const wall of game?.walls || []) parts.push(wallElement(wall, "", players[wall.player].color));
   if (selectedWallKey && !legalWalls.has(selectedWallKey)) selectedWallKey = null;
   if (selectedWallKey) {
     const [row, col, orientation] = selectedWallKey.split(",");
-    parts.push(wallElement({ row: +row, col: +col, orientation }, "preview"));
+    parts.push(wallElement({ row: +row, col: +col, orientation }, "preview", myColor));
   }
   board.replaceChildren(...parts);
 }
 
-function wallElement(wall, extraClass = "") {
+function wallElement(wall, extraClass = "", color = null) {
   const element = document.createElement("div");
   element.className = `wall ${extraClass}`;
+  if (color) element.style.setProperty("--wall-color", color);
   if (wall.orientation === "h") {
     element.style.gridRow = 2 * wall.row + 2;
     element.style.gridColumn = `${2 * wall.col + 1} / span 3`;
@@ -586,7 +588,7 @@ function wallElement(wall, extraClass = "") {
   return element;
 }
 
-function groove(gridRow, gridColumn, wall, legalWalls, canPlaceWalls) {
+function groove(gridRow, gridColumn, wall, legalWalls, canPlaceWalls, myColor) {
   const element = document.createElement("div");
   element.className = "groove";
   element.style.gridRow = gridRow;
@@ -599,7 +601,7 @@ function groove(gridRow, gridColumn, wall, legalWalls, canPlaceWalls) {
   let preview = null;
   element.onmouseenter = () => {
     if (!canHover) return;
-    preview = wallElement(wall, isLegal ? "preview" : "preview invalid");
+    preview = wallElement(wall, isLegal ? "preview" : "preview invalid", myColor);
     board.append(preview);
   };
   element.onmouseleave = () => {
