@@ -3,10 +3,10 @@ import pytest
 from game import HORIZONTAL, VERTICAL, Game, IllegalAction, Wall
 
 
-def place_walls_directly(game: Game, *walls: Wall) -> None:
+def place_walls_directly(game: Game, *walls: Wall, placer: int = 0) -> None:
     """Set up a position without spending turns or walls."""
     for wall in walls:
-        game.walls.append(wall)
+        game.walls[wall] = placer
         game.blocked.update(wall.blocked_edges())
 
 
@@ -136,6 +136,17 @@ def test_wall_that_traps_a_player_is_refused():
         game.place_wall(0, closing_wall)
     assert closing_wall not in game.legal_walls(0)
     assert closing_wall.blocked_edges()[0] not in game.blocked
+
+
+def test_walls_remember_who_placed_them():
+    game = Game(3)
+    game.place_wall(0, Wall(3, 3, HORIZONTAL))
+    game.place_wall(1, Wall(5, 5, VERTICAL))
+    assert game.walls == {Wall(3, 3, HORIZONTAL): 0, Wall(5, 5, VERTICAL): 1}
+    assert game.to_dict(viewer=2)["walls"] == [
+        {"row": 3, "col": 3, "orientation": HORIZONTAL, "player": 0},
+        {"row": 5, "col": 5, "orientation": VERTICAL, "player": 1},
+    ]
 
 
 def test_wall_count_runs_out():

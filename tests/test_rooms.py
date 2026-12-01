@@ -146,6 +146,20 @@ def test_host_leaving_passes_host_to_next_player():
     run_with_server(scenario)
 
 
+def test_walls_are_sent_with_the_seat_that_placed_them():
+    async def scenario(open_client):
+        host, guest = await two_player_room(open_client)
+        await host.latest_state()
+        await host.send(type="move", row=7, col=4)
+        await guest.latest_state()
+        await guest.send(type="wall", row=2, col=2, orientation="h")
+        state = await host.latest_state()
+        assert state["game"]["walls"] == [{"row": 2, "col": 2, "orientation": "h", "player": 1}]
+        assert state["players"][1]["color"]
+
+    run_with_server(scenario)
+
+
 def test_host_restarts_a_running_game():
     async def scenario(open_client):
         host, guest = await two_player_room(open_client)
