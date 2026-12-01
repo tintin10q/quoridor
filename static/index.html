@@ -155,12 +155,29 @@
   #qrDialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   #qrImage { display: block; margin: 0 auto; max-width: 100%; height: auto; background: white; border-radius: 8px; }
   #qrLink { word-break: break-all; font-size: 0.85rem; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #rulesDialog {
+    border: 1px solid var(--border); border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 78%, transparent);
+    color: var(--text);
+    width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+    padding: 16px 20px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  #rulesDialog::backdrop { background: transparent; }
+  #rulesDialog h2 { margin: 0 0 8px; }
+  #rulesDialog h3 { margin: 16px 0 4px; font-size: 1rem; }
+  #rulesDialog ul { margin: 4px 0; padding-left: 20px; }
+  #rulesDialog li { margin: 3px 0; }
   .code { font-family: ui-monospace, monospace; font-size: 1.6rem; letter-spacing: 0.15em; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Quoridor</h1>
+  <header>
+    <h1>Quoridor</h1>
+    <button id="rulesButton">Rules</button>
+  </header>
 
   <section id="lobby">
     <div class="panel">
@@ -237,6 +254,31 @@
   <img id="qrImage" alt="QR code with the join link" width="280" height="280">
   <p id="qrLink" class="muted"></p>
   <button id="qrCloseButton" class="primary">Close</button>
+</dialog>
+
+<dialog id="rulesDialog">
+  <h2>Rules</h2>
+  <h3>Goal</h3>
+  <p>Be the first to get your pawn to any square on the opposite side of the board. Your goal side is marked in your colour.</p>
+  <h3>Your turn</h3>
+  <p>On your turn you do one of two things: move your pawn, or place a wall. When you have no walls left you must move.</p>
+  <h3>Moving</h3>
+  <ul>
+    <li>Move one square up, down, left or right. You cannot move through a wall.</li>
+    <li>If another pawn stands right next to you, you may jump over it.</li>
+    <li>If a wall, the board edge or another pawn is behind that pawn, you may jump diagonally to the square beside it instead.</li>
+    <li>You can never jump over more than one pawn.</li>
+  </ul>
+  <h3>Walls</h3>
+  <ul>
+    <li>A wall is two squares long and goes in the gap between squares.</li>
+    <li>Walls cannot overlap or cross each other, and once placed they stay.</li>
+    <li>A wall may never cut off any player's last path to their goal side.</li>
+    <li>Walls per player: 10 with 2 players, 7 with 3 players, 5 with 4 players.</li>
+  </ul>
+  <h3>3 players</h3>
+  <p>The official rules have no 3-player game. Here it is a house rule: the 4-player rules with one seat left empty, and 7 walls each.</p>
+  <button id="rulesCloseButton" class="primary">Close</button>
 </dialog>
 
 <script>
@@ -650,6 +692,12 @@ qrButton.onclick = () => {
 };
 qrCloseButton.onclick = () => qrDialog.close();
 qrDialog.onclick = (event) => { if (event.target === qrDialog) qrDialog.close(); };
+rulesButton.onclick = () => {
+  rulesDialog.showModal();
+  rulesDialog.scrollTop = 0;  // showModal focuses the Close button, which scrolls to the bottom on small screens
+};
+rulesCloseButton.onclick = () => rulesDialog.close();
+rulesDialog.onclick = (event) => { if (event.target === rulesDialog) rulesDialog.close(); };
 for (const input of [playerName, pawnColor, pawnImage]) input.oninput = saveProfile;
 
 loadProfile();
