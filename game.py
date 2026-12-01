@@ -241,6 +241,7 @@ class Game:
             "goals": [{"axis": s.goal_axis, "value": s.goal_value} for s in self.seats],
             "walls": [wall_to_dict(wall) for wall in self.walls],
             "walls_left": self.walls_left,
+            "walls_per_player": WALLS_PER_PLAYER[self.player_count],
             "current": self.current,
             "winner": self.winner,
             "legal_moves": [list(cell) for cell in self.legal_moves(viewer)] if is_viewers_turn else [],
