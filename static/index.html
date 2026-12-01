@@ -144,6 +144,14 @@
   .wall-pips span.used { opacity: 0.2; }
   #statusLine { font-size: 1.1rem; font-weight: 600; margin: 0 0 12px; text-align: center; }
   #shareLink { font-size: 0.85rem; }
+  #qrDialog {
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel); color: var(--text);
+    text-align: center; max-width: calc(100vw - 32px);
+  }
+  #qrDialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  #qrImage { display: block; margin: 0 auto; max-width: 100%; height: auto; background: white; border-radius: 8px; }
+  #qrLink { word-break: break-all; font-size: 0.85rem; }
   .code { font-family: ui-monospace, monospace; font-size: 1.6rem; letter-spacing: 0.15em; font-weight: 700; }
 </style>
 </head>
@@ -204,6 +212,7 @@
           <input id="shareLink" class="grow" type="text" readonly>
           <button id="copyButton">Copy</button>
         </div>
+        <button id="qrButton" style="margin-top:8px;width:100%">Show QR code to join with a phone</button>
       </div>
       <div id="playerList" class="panel"></div>
       <div class="panel">
@@ -215,6 +224,13 @@
   </section>
 </main>
 
+<dialog id="qrDialog">
+  <p style="margin-top:0">Scan to join room <span id="qrRoomCode" class="code"></span></p>
+  <img id="qrImage" alt="QR code with the join link" width="280" height="280">
+  <p id="qrLink" class="muted"></p>
+  <button id="qrCloseButton" class="primary">Close</button>
+</dialog>
+
 <script>
 const PROFILE_KEY = "quoridor-profile";
 const ROTATION_BY_SEAT = { 2: ["0deg", "180deg"], 3: ["0deg", "-90deg", "180deg"], 4: ["0deg", "-90deg", "180deg", "90deg"] };
@@ -222,6 +238,7 @@ const canHover = matchMedia("(hover: hover)").matches;
 
 let socket = null;
 let currentRoom = null;
+let joinUrl = "";            // the server's link for this room, with localhost swapped for the network address
 let latestState = null;
 let selectedWallKey = null;  // touch devices: first tap previews, second tap places
 let pendingJoin = null;      // the create/join message to (re)send when the socket opens
@@ -307,6 +324,7 @@ function connect(joinMessage) {
 function handleMessage(message) {
   if (message.type === "joined") {
     currentRoom = message.room;
+    joinUrl = message.join_url;
     writeStorage(tokenKey(message.room), message.token);
     history.replaceState(null, "", `?room=${message.room}`);
     lobby.classList.add("hidden");
@@ -369,7 +387,7 @@ function render() {
   const state = latestState;
   const game = state.game;
   roomCode.textContent = state.room;
-  shareLink.value = `${location.origin}${location.pathname}?room=${state.room}`;
+  shareLink.value = joinUrl;
   board.style.setProperty("--rotation", ROTATION_BY_SEAT[state.player_count][state.you]);
   rematchButton.classList.toggle("hidden", !(game && game.winner !== null));
   renderStatus(state);
@@ -572,6 +590,14 @@ copyButton.onclick = async () => {
   }
   setTimeout(() => { copyButton.textContent = "Copy"; }, 1500);
 };
+qrButton.onclick = () => {
+  qrRoomCode.textContent = currentRoom;
+  qrImage.src = `/qr.svg?room=${currentRoom}`;
+  qrLink.textContent = joinUrl;
+  qrDialog.showModal();
+};
+qrCloseButton.onclick = () => qrDialog.close();
+qrDialog.onclick = (event) => { if (event.target === qrDialog) qrDialog.close(); };
 for (const input of [playerName, pawnColor, pawnImage]) input.oninput = saveProfile;
 
 loadProfile();

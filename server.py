@@ -5,6 +5,7 @@ Run with:  python server.py            (listens on 0.0.0.0:8000)
 
 import argparse
 import asyncio
+import io
 import json
 import re
 import secrets
@@ -12,7 +13,9 @@ import socket
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+
+import segno
 
 from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
@@ -24,6 +27,7 @@ from game import Game, IllegalAction, Wall
 INDEX_HTML = Path(__file__).parent / "static" / "index.html"
 ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 4
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 MAX_NAME_LENGTH = 20
 MAX_IMAGE_URL_LENGTH = 1000
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -180,7 +184,9 @@ async def join(connection: ServerConnection) -> tuple[Room, int] | None:
             await send_error(connection, str(error) or "Malformed message.")
             continue
         token = room.players[seat].token
-        await connection.send(json.dumps({"type": "joined", "room": room.code, "seat": seat, "token": token}))
+        joined = {"type": "joined", "room": room.code, "seat": seat, "token": token}
+        joined["join_url"] = join_url(connection.request, room.code)
+        await connection.send(json.dumps(joined))
         return room, seat
     return None
 
@@ -213,14 +219,43 @@ async def handle_connection(connection: ServerConnection) -> None:
             room.send_state_to_everyone()
 
 
+def join_url(request: Request, room_code: str) -> str:
+    """The link others use to join, swapping localhost for this machine's network address."""
+    scheme = request.headers.get("X-Forwarded-Proto", "http")
+    host = request.headers["Host"]
+    hostname, colon, port = host.rpartition(":")
+    has_port = colon and not hostname.endswith(":")  # a bare IPv6 address has colons but no port
+    if not has_port:
+        hostname, port = host, ""
+    if hostname in LOOPBACK_HOSTS:
+        hostname = local_network_address()
+    address = f"{hostname}:{port}" if port else hostname
+    return f"{scheme}://{address}/?room={room_code}"
+
+
+def qr_code_svg(request: Request) -> bytes | None:
+    query = parse_qs(urlsplit(request.path).query)
+    room_code = query.get("room", [""])[0].upper()
+    if room_code not in rooms:
+        return None
+    svg = io.BytesIO()
+    segno.make(join_url(request, room_code), error="m").save(svg, kind="svg", scale=8, border=2)
+    return svg.getvalue()
+
+
 def serve_page(connection: ServerConnection, request: Request) -> Response | None:
     path = urlsplit(request.path).path
     if path == "/ws":
         return None
-    if path != "/":
+    if path == "/":
+        body = INDEX_HTML.read_bytes()
+        content_type = "text/html; charset=utf-8"
+    elif path == "/qr.svg" and (svg := qr_code_svg(request)) is not None:
+        body = svg
+        content_type = "image/svg+xml"
+    else:
         return connection.respond(HTTPStatus.NOT_FOUND, "Not found\n")
-    body = INDEX_HTML.read_bytes()
-    headers = Headers([("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body)))])
+    headers = Headers([("Content-Type", content_type), ("Content-Length", str(len(body)))])
     return Response(HTTPStatus.OK, "OK", headers, body)
 
 

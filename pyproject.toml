@@ -2,7 +2,7 @@
 name = "quoridor"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["websockets>=14"]
+dependencies = ["websockets>=14", "segno>=1.5"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

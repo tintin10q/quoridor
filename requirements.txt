@@ -1,1 +1,2 @@
 websockets>=14
+segno>=1.5
