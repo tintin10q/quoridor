@@ -139,6 +139,9 @@
   .player.turn { border-color: var(--accent); }
   .player .walls { font-size: 0.85rem; color: var(--muted); }
   .player.offline { opacity: 0.5; }
+  .player .kick { margin-left: auto; padding: 4px 10px; font-size: 0.85rem; }
+  button.danger { color: var(--danger); border-color: var(--danger); }
+  #roomButtons { display: flex; gap: 8px; flex-wrap: wrap; }
   .wall-pips { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
   .wall-pips span { width: 14px; height: 5px; border-radius: 2px; background: var(--wall); border: 1px solid var(--groove); }
   .wall-pips span.used { opacity: 0.2; }
@@ -217,8 +220,13 @@
       <div id="playerList" class="panel"></div>
       <div class="panel">
         <p class="muted" style="margin-top:0">Click a highlighted square to move. Hover the gaps between squares and click to place a wall. On a phone, tap a gap once to preview and again to place.</p>
-        <button id="rematchButton" class="primary hidden">Play again</button>
-        <button id="leaveButton">Leave room</button>
+        <div id="roomButtons">
+          <button id="rematchButton" class="primary hidden">Play again</button>
+          <button id="restartButton" class="hidden">Restart game</button>
+          <button id="leaveButton">Leave room</button>
+          <button id="endRoomButton" class="danger hidden">End room</button>
+        </div>
+        <p id="hostNote" class="muted hidden" style="margin-bottom:0">You are the host: you can remove players, restart the game and end the room.</p>
       </div>
     </aside>
   </section>
@@ -303,7 +311,10 @@ function connect(joinMessage) {
   const ws = new WebSocket(`${scheme}://${location.host}/ws`);
   socket = ws;
   ws.onopen = () => ws.send(JSON.stringify(pendingJoin));
-  ws.onmessage = (event) => handleMessage(JSON.parse(event.data));
+  ws.onmessage = (event) => {
+    const isCurrentSocket = socket === ws;
+    if (isCurrentSocket) handleMessage(JSON.parse(event.data));
+  };
   ws.onclose = (event) => {
     const isCurrentSocket = socket === ws;
     const isInRoom = currentRoom !== null;
@@ -329,6 +340,10 @@ function handleMessage(message) {
     history.replaceState(null, "", `?room=${message.room}`);
     lobby.classList.add("hidden");
     gameScreen.classList.remove("hidden");
+    return;
+  }
+  if (message.type === "removed") {
+    returnToLobby(message.message);
     return;
   }
   if (message.type === "error") {
@@ -368,15 +383,34 @@ function joinRoom(code) {
 }
 
 function leaveRoom() {
+  const isConnected = socket?.readyState === WebSocket.OPEN;
+  if (isConnected) socket.send(JSON.stringify({ type: "leave" }));  // the server frees our seat and closes
+  returnToLobby("");
+}
+
+function returnToLobby(reason) {
   if (currentRoom) removeStorage(tokenKey(currentRoom));
   currentRoom = null;
   latestState = null;
-  if (socket) socket.close();
   socket = null;
   history.replaceState(null, "", location.pathname);
   gameScreen.classList.add("hidden");
   lobby.classList.remove("hidden");
   joinFromLink.classList.add("hidden");
+  lobbyError.textContent = reason;
+}
+
+function kickPlayer(seat) {
+  const name = latestState.players[seat].name;
+  if (confirm(`Remove ${name} from the room?`)) send({ type: "kick", seat });
+}
+
+function restartGame() {
+  if (confirm("Restart the game for everyone?")) send({ type: "restart" });
+}
+
+function endRoom() {
+  if (confirm("End the room? Everyone goes back to the main page.")) send({ type: "end_room" });
 }
 
 // ----- rendering -----
@@ -389,7 +423,13 @@ function render() {
   roomCode.textContent = state.room;
   shareLink.value = joinUrl;
   board.style.setProperty("--rotation", ROTATION_BY_SEAT[state.player_count][state.you]);
-  rematchButton.classList.toggle("hidden", !(game && game.winner !== null));
+  const isGameOver = game !== null && game.winner !== null;
+  const isHost = state.host === state.you;
+  const isGameRunning = game !== null && !isGameOver;
+  rematchButton.classList.toggle("hidden", !isGameOver);
+  restartButton.classList.toggle("hidden", !(isHost && isGameRunning));
+  endRoomButton.classList.toggle("hidden", !isHost);
+  hostNote.classList.toggle("hidden", !isHost);
   renderStatus(state);
   renderPlayers(state);
   renderBoard(state);
@@ -424,11 +464,21 @@ function renderPlayers(state) {
 
     const info = document.createElement("div");
     const title = document.createElement("div");
-    title.textContent = player.name + (seat === state.you ? " (you)" : "") + (player.connected ? "" : " · offline");
+    const isHostRow = seat === state.host;
+    const isMe = seat === state.you;
+    title.textContent = player.name + (isMe ? " (you)" : "") + (isHostRow ? " · host" : "") + (player.connected ? "" : " · offline");
     info.append(title);
     if (game) info.append(wallPips(game.walls_left[seat], game.walls_per_player));
 
     row.append(avatar, info);
+    const canKick = state.host === state.you && !isMe;
+    if (canKick) {
+      const kick = document.createElement("button");
+      kick.className = "kick danger";
+      kick.textContent = "Remove";
+      kick.onclick = () => kickPlayer(seat);
+      row.append(kick);
+    }
     return row;
   });
   playerList.replaceChildren(...rows);
@@ -580,6 +630,8 @@ roomInput.onkeydown = (event) => { if (event.key === "Enter") joinRoom(roomInput
 joinInvitedButton.onclick = () => joinRoom(invitedCode.textContent);
 leaveButton.onclick = leaveRoom;
 rematchButton.onclick = () => send({ type: "rematch" });
+restartButton.onclick = restartGame;
+endRoomButton.onclick = endRoom;
 copyButton.onclick = async () => {
   try {
     await navigator.clipboard.writeText(shareLink.value);

@@ -32,6 +32,7 @@ MAX_NAME_LENGTH = 20
 MAX_IMAGE_URL_LENGTH = 1000
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 DEFAULT_COLORS = ("#e63946", "#457b9d", "#2a9d8f", "#f4a261")
+HOST_ACTIONS = ("kick", "restart", "end_room")
 
 
 class ClientError(Exception):
@@ -52,6 +53,7 @@ class Room:
     code: str
     player_count: int
     players: list[Player] = field(default_factory=list)
+    host: Player | None = None
     game: Game | None = None
     games_played: int = 0
 
@@ -63,12 +65,22 @@ class Room:
         self.game = Game(self.player_count, first_player)
         self.games_played += 1
 
+    def remove_player(self, player: Player) -> None:
+        """Free the player's seat. A game in progress cannot go on without them, so it is abandoned."""
+        self.players.remove(player)
+        self.game = None
+        if self.host is not player:
+            return
+        connected_players = [p for p in self.players if p.connection is not None]
+        self.host = (connected_players or self.players or [None])[0]
+
     def state_for(self, seat: int) -> dict:
         return {
             "type": "state",
             "room": self.code,
             "player_count": self.player_count,
             "you": seat,
+            "host": self.players.index(self.host),
             "players": [
                 {"name": p.name, "color": p.color, "image": p.image, "connected": p.connection is not None}
                 for p in self.players
@@ -84,6 +96,30 @@ class Room:
 
 
 rooms: dict[str, Room] = {}
+
+
+def dismiss(player: Player, text: str) -> None:
+    """Tell the player they are no longer in the room and close their connection."""
+    connection = player.connection
+    if connection is None:
+        return
+    player.connection = None
+    broadcast([connection], json.dumps({"type": "removed", "message": text}))
+    asyncio.ensure_future(connection.close(reason="Removed from room"))
+
+
+def remove_from_room(room: Room, player: Player, text: str) -> None:
+    room.remove_player(player)
+    dismiss(player, text)
+    if not room.players:
+        rooms.pop(room.code, None)
+
+
+def end_room(room: Room) -> None:
+    for player in room.players:
+        dismiss(player, "The host ended the room.")
+    room.players.clear()
+    rooms.pop(room.code, None)
 
 
 def new_room_code() -> str:
@@ -130,14 +166,47 @@ def take_seat(room: Room, message: dict, connection: ServerConnection) -> int:
     seat = len(room.players)
     taken_colors = {player.color for player in room.players}
     name, color, image = clean_profile(message, seat, taken_colors)
-    room.players.append(Player(secrets.token_urlsafe(16), name, color, image, connection))
+    player = Player(secrets.token_urlsafe(16), name, color, image, connection)
+    room.players.append(player)
+    if room.host is None:
+        room.host = player
     if room.is_full():
         room.start_game()
     return seat
 
 
-def apply_action(room: Room, seat: int, message: dict) -> None:
+def apply_host_action(room: Room, player: Player, message: dict) -> None:
+    if room.host is not player:
+        raise ClientError("Only the host can do that.")
+    kind = message["type"]
+    if kind == "end_room":
+        end_room(room)
+        return
+    if kind == "restart":
+        if not room.is_full():
+            raise ClientError("Waiting for all players to join.")
+        room.start_game()
+        return
+    if kind == "kick":
+        try:
+            target = room.players[int(message["seat"])]
+        except (KeyError, TypeError, ValueError, IndexError):
+            raise ClientError("There is no such player.")
+        if target is player:
+            raise ClientError("You cannot kick yourself. Leave the room instead.")
+        remove_from_room(room, target, "The host removed you from the room.")
+        return
+    raise AssertionError(f"Not a host action: {kind!r}")
+
+
+def apply_action(room: Room, player: Player, message: dict) -> None:
     kind = message.get("type")
+    if kind == "leave":
+        remove_from_room(room, player, "You left the room.")
+        return
+    if kind in HOST_ACTIONS:
+        apply_host_action(room, player, message)
+        return
     if kind == "rematch":
         is_game_over = room.game is not None and room.game.winner is not None
         if not is_game_over:
@@ -147,6 +216,7 @@ def apply_action(room: Room, seat: int, message: dict) -> None:
 
     if room.game is None:
         raise ClientError("Waiting for all players to join.")
+    seat = room.players.index(player)
     try:
         if kind == "move":
             room.game.move(seat, (int(message["row"]), int(message["col"])))
@@ -165,7 +235,7 @@ async def send_error(connection: ServerConnection, text: str) -> None:
     await connection.send(json.dumps({"type": "error", "message": text}))
 
 
-async def join(connection: ServerConnection) -> tuple[Room, int] | None:
+async def join(connection: ServerConnection) -> tuple[Room, Player] | None:
     """Keep reading until the client has created or joined a room. None if they leave first."""
     async for raw in connection:
         try:
@@ -183,11 +253,11 @@ async def join(connection: ServerConnection) -> tuple[Room, int] | None:
         except (ClientError, json.JSONDecodeError, AttributeError) as error:
             await send_error(connection, str(error) or "Malformed message.")
             continue
-        token = room.players[seat].token
-        joined = {"type": "joined", "room": room.code, "seat": seat, "token": token}
+        player = room.players[seat]
+        joined = {"type": "joined", "room": room.code, "seat": seat, "token": player.token}
         joined["join_url"] = join_url(connection.request, room.code)
         await connection.send(json.dumps(joined))
-        return room, seat
+        return room, player
     return None
 
 
@@ -198,13 +268,16 @@ async def handle_connection(connection: ServerConnection) -> None:
         return
     if joined is None:
         return
-    room, seat = joined
+    room, player = joined
 
     room.send_state_to_everyone()
     try:
         async for raw in connection:
+            is_still_in_room = player in room.players
+            if not is_still_in_room:
+                break  # removed, the connection is closing
             try:
-                apply_action(room, seat, json.loads(raw))
+                apply_action(room, player, json.loads(raw))
             except (ClientError, json.JSONDecodeError, AttributeError) as error:
                 await send_error(connection, str(error) or "Malformed message.")
                 continue
@@ -212,7 +285,6 @@ async def handle_connection(connection: ServerConnection) -> None:
     except ConnectionClosed:
         pass
     finally:
-        player = room.players[seat]
         is_still_this_connection = player.connection is connection
         if is_still_this_connection:
             player.connection = None

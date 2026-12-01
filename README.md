@@ -59,7 +59,12 @@ If others can't open the page:
   On a phone, tap a gap once to preview the wall and again to place it.
 - Your own pawn always starts at the bottom of your screen. The coloured board edges show each player's goal.
 - Refreshing or losing connection is fine: you get your seat back automatically.
+- **Leave room** really gives up your seat, so someone else can take it. If a game was running,
+  it stops and a fresh game starts once every seat is filled again.
 - When someone wins, anyone can press **Play again**; the starting player rotates.
+- Whoever creates the room is the **host**. The host can remove players, restart the game at any time,
+  and end the room, which sends everyone back to the main page. If the host leaves, the next player
+  (preferring one who is online) becomes host. The room disappears once the last player leaves.
 
 Rooms live in memory, so restarting the server ends all games.
 
