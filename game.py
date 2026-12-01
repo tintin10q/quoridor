@@ -120,7 +120,7 @@ class Game:
         self.seats = SEATS_BY_PLAYER_COUNT[player_count]
         self.pawns: list[Cell] = [seat.start for seat in self.seats]
         self.walls_left = [WALLS_PER_PLAYER[player_count]] * player_count
-        self.walls: list[Wall] = []
+        self.walls: dict[Wall, int] = {}  # each placed wall maps to the seat that placed it
         self.blocked: set[frozenset[Cell]] = set()
         self.current = first_player
         self.winner: int | None = None
@@ -224,7 +224,7 @@ class Game:
             raise IllegalAction("You have no walls left.")
         if (problem := self.wall_problem(wall)) is not None:
             raise IllegalAction(problem)
-        self.walls.append(wall)
+        self.walls[wall] = player
         self.blocked.update(wall.blocked_edges())
         self.walls_left[player] -= 1
         self.end_turn()
@@ -239,7 +239,7 @@ class Game:
         return {
             "pawns": [list(cell) for cell in self.pawns],
             "goals": [{"axis": s.goal_axis, "value": s.goal_value} for s in self.seats],
-            "walls": [wall_to_dict(wall) for wall in self.walls],
+            "walls": [{**wall_to_dict(wall), "player": placer} for wall, placer in self.walls.items()],
             "walls_left": self.walls_left,
             "walls_per_player": WALLS_PER_PLAYER[self.player_count],
             "current": self.current,

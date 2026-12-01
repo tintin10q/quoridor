@@ -55,6 +55,7 @@ If others can't open the page:
 - Create a 2-, 3- or 4-player game and share the link (it contains the room code), show its QR code
   for phones to scan, or type a code to join.
   The game starts when every seat is filled.
+- Press Rules (top right) to read the rules in a see-through popup over the board.
 - Click a highlighted square to move. Hover over a gap between squares and click to place a wall.
   On a phone, tap a gap once to preview the wall and again to place it.
 - Your own pawn always starts at the bottom of your screen. The coloured board edges show each player's goal.
