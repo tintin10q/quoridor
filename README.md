@@ -16,7 +16,16 @@ the right-hand seat left empty.
 
 Needs Python 3.11 or newer.
 
-```sh
+Short using uv:
+
+```shell
+uv sync
+uv run python server.py
+```
+
+Or the long way without uv:
+
+```shell
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
